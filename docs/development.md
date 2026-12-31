@@ -61,7 +61,7 @@ git push origin v1.0.7
 
 The release workflow builds the `published` image, tests it, pushes it to
 `ghcr.io/streamerbot/streamer.bot` and creates a GitHub release. The image tags for `v1.0.7-2` are
-`1.0.7-2`, `1.0.7` and, if no higher version has a tag, `latest`.
+`1.0.7-2`, `1.0.7` and, if no higher version has a tag, `latest` and `stable`.
 
 GitHub makes a new package private. After the first release, set it to public under **Package
 settings** in the organization's packages.

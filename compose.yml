@@ -1,6 +1,6 @@
 services:
   streamerbot:
-    image: ghcr.io/streamerbot/streamer.bot:${STREAMERBOT_VERSION:-latest}
+    image: ghcr.io/streamerbot/streamer.bot:${STREAMERBOT_VERSION:-stable}
     # Only used by `docker compose up --build`, in a clone of the repository.
     build:
       context: .

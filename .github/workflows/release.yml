@@ -39,12 +39,13 @@ jobs:
           if [ "$(grep -c "^ARG STREAMERBOT_VERSION=$version$" Dockerfile)" != 2 ]; then
             echo "::error::STREAMERBOT_VERSION in the Dockerfile is not $version"; exit 1
           fi
-          newest="$(git ls-remote --tags --refs origin 'v*' | sed 's#.*/v##' | sort -V | tail -n 1)"
+          newest="$(git ls-remote --tags --refs origin 'v*' | sed 's#.*/v##' |
+            grep -E '^[0-9]+\.[0-9]+\.[0-9]+(-[0-9]+)?$' | sort -V | tail -n 1)"
           {
             echo "tags<<EOF"
             {
               printf '%s\n' "$release" "$version"
-              [ "$release" != "$newest" ] || echo latest
+              [ "$release" != "$newest" ] || printf '%s\n' latest stable
             } | sort -u | sed "s#^#$IMAGE_NAME:#"
             echo EOF
           } >> "$GITHUB_OUTPUT"

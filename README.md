@@ -65,7 +65,7 @@ Put these in `.env` (see [.env.example](.env.example)), then run `docker compose
 
 | Variable              | Default     | Purpose                                                            |
 | --------------------- | ----------- | ------------------------------------------------------------------ |
-| `STREAMERBOT_VERSION` | `latest`    | Image tag, for example `1.0.7`                                     |
+| `STREAMERBOT_VERSION` | `stable`    | Image tag. See [Updating](#updating).                              |
 | `STREAMERBOT_MODE`    | `browser`   | `browser`, `headless` or `x11`                                     |
 | `VNC_PASSWORD`        | generated   | Browser UI password. Use 8 random characters; more are ignored.    |
 | `WEBSOCKET_PASSWORD`  | generated   | WebSocket server password. See [Security](#security).              |
@@ -113,8 +113,9 @@ turned off, because nobody would be there to answer it.
 - **From the app:** use **Menu > Check for Updates**. Alpha and beta versions are listed there once
   you log in to your Streamer.bot account. The new version is saved in the data volume, so it is
   still used after the container is recreated.
-- **From the image:** run `docker compose pull`, then `docker compose up -d`. Images only exist for
-  stable versions.
+- **From the image:** run `docker compose pull`, then `docker compose up -d`. The default tag,
+  `stable`, is the newest stable version. To stay on one version, set `STREAMERBOT_VERSION` to it,
+  for example `1.0.7`. There are no images of alpha and beta versions.
 
 The container runs whichever of the two is newer.
 
