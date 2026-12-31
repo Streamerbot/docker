@@ -91,7 +91,7 @@ print("".join(secrets.choice(string.ascii_letters + string.digits) for _ in rang
       -forever -shared -noxdamage -quiet
     PYTHONPATH=/usr/local/share/streamerbot keep websockify --auth-plugin same_origin.SameOrigin \
       --web /usr/share/novnc 6080 127.0.0.1:5900
-    log "Open http://localhost:6080/vnc.html?autoconnect=1&resize=scale (use your published port)"
+    log "Open http://localhost:6080 (use your published port)"
     ;;
 esac
 unset VNC_PASSWORD WEBSOCKET_PASSWORD

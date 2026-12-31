@@ -131,6 +131,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 # page ignores mandatory.json, which stops links from making noVNC connect to another server.
 RUN sed -i 's#^\( *\)import UI from "./app/ui.js";#&\n\1import "./app/streamerbot.js";#' /usr/share/novnc/vnc.html \
  && grep -q 'app/streamerbot.js' /usr/share/novnc/vnc.html \
+ && ln -s vnc.html /usr/share/novnc/index.html \
  && rm /usr/share/novnc/vnc_lite.html
 
 COPY --from=webview2 /opt/webview2 /opt/webview2

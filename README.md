@@ -17,9 +17,9 @@ docker compose logs -f
 The first start installs .NET Framework 4.8 from Microsoft, which takes a few minutes. By using the
 image, you accept [Microsoft's license terms](#license) for it.
 
-When the log says `Starting Streamer.bot`, open
-<http://localhost:6080/vnc.html?autoconnect=1&resize=scale> and enter the browser password from the
-log. The WebSocket server is at `ws://127.0.0.1:8080/`, with the WebSocket password from the log.
+When the log says `Starting Streamer.bot`, open <http://localhost:6080> and enter the browser password
+from the log. The WebSocket server is at `ws://127.0.0.1:8080/`, with the WebSocket password from the
+log.
 
 ## Modes
 

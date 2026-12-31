@@ -2,7 +2,7 @@
 # Healthy when the WebSocket server and, in browser mode, the web page answer. If the WebSocket
 # server is not managed here, it is enough that Streamer.bot is running.
 if [ "${STREAMERBOT_MODE:-browser}" = browser ]; then
-  curl -sf -o /dev/null --max-time 1 http://127.0.0.1:6080/vnc.html || exit 1
+  curl -sf -o /dev/null --max-time 1 http://127.0.0.1:6080/ || exit 1
 fi
 case "${MANAGE_WEBSOCKET:-true}" in
   [Ff][Aa][Ll][Ss][Ee]) exec pgrep -f '\\Streamer\.bot\.exe( |"|$)' >/dev/null ;;
