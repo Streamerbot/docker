@@ -6,6 +6,7 @@ services:
   streamerbot:
     build: ../..
     image: ${IMAGE:-streamer.bot:testing}
+    command: /nologin # without this, Streamer.bot needs internet access to start
     environment:
       STREAMERBOT_MODE: headless
       WEBSOCKET_AUTH: "false"

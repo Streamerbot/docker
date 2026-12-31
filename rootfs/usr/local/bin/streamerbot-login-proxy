@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Forward login callbacks to Streamer.bot.
+"""Pass login callbacks on to Streamer.bot.
 
 After you sign in to Twitch, Kick, YouTube, etc., the site redirects your browser
 to http://localhost:<port>/. Streamer.bot listens for that on the container's own
@@ -7,12 +7,22 @@ loopback address, which published ports cannot reach, so relay it from here.
 
 The relay listens 10000 higher (18013 for 8013), and compose.yml maps the real ports to that.
 Wine opens some of the real ports on every address, which fails if they are already in use.
+
+If the browser is on another machine, its localhost is not this one. The browser view then has a box
+to paste the address in (see novnc/app/streamerbot.js). It arrives here as clipboard text with a
+prefix, so only viewers who know the VNC password can send one.
 """
 import asyncio
+import http.client
+import os
+import re
+from urllib.parse import urlsplit
 
 # Fixed callback ports built into Streamer.bot (Twitch 8013, YouTube 8919, Kick 8934, ...)
 PORTS = (7121, 8013, 8024, 8113, 8468, 8534, 8578, 8919, 8934, 9321)
 OFFSET = 10000
+BROWSER_MODE = (os.environ.get("STREAMERBOT_MODE") or "browser") == "browser"
+PASTED = re.compile(r' = "streamerbot-login (\S+)"$')
 
 
 async def pipe(reader, writer):
@@ -34,11 +44,57 @@ async def handle(reader, writer):
         writer.close()  # no login in progress
         return
     await asyncio.gather(pipe(reader, up_writer), pipe(up_reader, writer))
+    if BROWSER_MODE:
+        await tell_viewers("relayed")
+
+
+async def tell_viewers(result):
+    """Send text to the noVNC page the way xdg-open does, and clear it for later viewers."""
+    # x11vnc misses a change that comes right after it has set the buffer itself.
+    for delay, text in ((0.5, f"streamerbot-login-result {result}"), (3, "")):
+        await asyncio.sleep(delay)
+        process = await asyncio.create_subprocess_exec(
+            "xclip", "-selection", "buffer-cut", stdin=asyncio.subprocess.PIPE)
+        await process.communicate(text.encode("ascii", "replace"))
+
+
+def finish_login(address):
+    """Open a pasted address the way the browser would have. Returns "ok" or what went wrong."""
+    try:
+        url = urlsplit(address)
+        if url.hostname not in ("localhost", "127.0.0.1") or url.port not in PORTS:
+            return "This is not the address of a login."
+        connection = http.client.HTTPConnection("127.0.0.1", url.port, timeout=60)
+        connection.request("GET", f"{url.path or '/'}?{url.query}", headers={"Host": url.netloc})
+        response = connection.getresponse()
+        body = response.read(300).decode("utf-8", "replace").strip()
+    except ConnectionRefusedError:
+        return "Streamer.bot is not waiting for this login any more. Click Log In again."
+    except (OSError, ValueError, http.client.HTTPException):
+        return "Streamer.bot did not answer. Click Log In again."
+    if response.status < 400:
+        return "ok"
+    reason = "" if "<" in body else " ".join(body.split())
+    return f"Streamer.bot did not accept this login. {reason}".strip()
+
+
+async def watch_pasted():
+    """x11vnc puts text from a viewer in the X cut buffer; xprop prints each change."""
+    while True:
+        process = await asyncio.create_subprocess_exec(
+            "xprop", "-root", "-len", "8192", "-spy", "CUT_BUFFER0", stdout=asyncio.subprocess.PIPE)
+        async for line in process.stdout:
+            if pasted := PASTED.search(line.decode("utf-8", "replace").rstrip()):
+                await tell_viewers(await asyncio.to_thread(finish_login, pasted[1]))
+        await asyncio.sleep(1)
 
 
 async def main():
     servers = [await asyncio.start_server(handle, "0.0.0.0", port + OFFSET) for port in PORTS]
-    await asyncio.gather(*(server.serve_forever() for server in servers))
+    tasks = [server.serve_forever() for server in servers]
+    if BROWSER_MODE:
+        tasks.append(watch_pasted())
+    await asyncio.gather(*tasks)
 
 
 asyncio.run(main())

@@ -124,7 +124,7 @@ LABEL org.opencontainers.image.title="Streamer.bot" \
 
 # The fonts are used by settings.reg.
 RUN apt-get update && apt-get install -y --no-install-recommends \
-      mesa-vulkan-drivers fonts-symbola fonts-nanum xclip xcompmgr \
+      mesa-vulkan-drivers fonts-symbola fonts-nanum xclip x11-utils xcompmgr \
  && rm -rf /var/lib/apt/lists/*
 
 # Load rootfs/usr/share/novnc/app/streamerbot.js, which opens links in the viewer's browser. The lite

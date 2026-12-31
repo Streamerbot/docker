@@ -34,7 +34,8 @@ docker compose down -v
 
 CI does the same for both images, and checks the scripts with ShellCheck. It cannot see the UI, so
 after changing Wine, fonts or display settings, also check these in the browser: a right-click menu
-in the Actions list, the Menu dropdown, the C# editor, the chat window and a login.
+in the Actions list, the Menu dropdown, the C# editor, the chat window and a login, both directly and
+with the paste box.
 
 ## Updating dependencies
 

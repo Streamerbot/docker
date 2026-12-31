@@ -48,9 +48,14 @@ appears instead. Every link is also written to `docker compose logs`, which is w
 `x11` mode.
 
 After you sign in, the site sends your browser to a fixed port on `localhost`, which is why
-`compose.yml` publishes a list of extra ports. If Docker runs on a different machine from your
-browser, tunnel the port first. For your Streamer.bot account that is 7121, for Twitch 8013, for
-YouTube 8919 and for Kick 8934:
+`compose.yml` publishes a list of extra ports.
+
+If Docker runs on a different machine from your browser, also behind a reverse proxy, that last page
+does not load. Copy its address and paste it into the box at the bottom of the browser view. The
+address contains a login code, so do not share it.
+
+To let the last page load instead, tunnel the port before you log in. For your Streamer.bot account
+that is 7121, for Twitch 8013, for YouTube 8919 and for Kick 8934:
 
 ```bash
 ssh -L 8013:127.0.0.1:8013 your-server
