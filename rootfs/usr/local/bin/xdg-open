@@ -1,0 +1,13 @@
+#!/bin/sh
+# There is no web browser in the container, so links go to the container log. In browser mode
+# they are also sent to the noVNC page, which opens them (see novnc/app/streamerbot.js).
+printf '[streamerbot] Open this link in your browser: %s\n' "$(printf '%s' "$*" | tr -d '[:cntrl:]')" > /proc/1/fd/1
+[ "${STREAMERBOT_MODE:-browser}" = browser ] || exit 0
+# x11vnc forwards the X cut buffer at once. The normal selections can take 15 seconds after a
+# viewer connects, and setting them would replace what was copied in Streamer.bot. The buffer is
+# cleared afterwards, so that a viewer who connects later does not get an old link.
+{
+  printf 'streamerbot-open %s' "$1" | xclip -selection buffer-cut
+  sleep 3
+  printf '' | xclip -selection buffer-cut
+} >/dev/null 2>&1 &

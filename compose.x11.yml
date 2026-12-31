@@ -1,0 +1,12 @@
+# Opens Streamer.bot as a normal window through WSLg or a Linux X server:
+#   docker compose -f compose.yml -f compose.x11.yml up
+services:
+  streamerbot:
+    environment:
+      STREAMERBOT_MODE: x11
+      DISPLAY: ${DISPLAY:-:0}
+    volumes:
+      - /tmp/.X11-unix:/tmp/.X11-unix
+    # X11 shared memory does not work across IPC namespaces; without this the
+    # app crashes with "BadAccess ... MIT-SHM".
+    ipc: host

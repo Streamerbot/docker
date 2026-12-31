@@ -1,0 +1,44 @@
+#!/usr/bin/env python3
+"""Forward login callbacks to Streamer.bot.
+
+After you sign in to Twitch, Kick, YouTube, etc., the site redirects your browser
+to http://localhost:<port>/. Streamer.bot listens for that on the container's own
+loopback address, which published ports cannot reach, so relay it from here.
+
+The relay listens 10000 higher (18013 for 8013), and compose.yml maps the real ports to that.
+Wine opens some of the real ports on every address, which fails if they are already in use.
+"""
+import asyncio
+
+# Fixed callback ports built into Streamer.bot (Twitch 8013, YouTube 8919, Kick 8934, ...)
+PORTS = (7121, 8013, 8024, 8113, 8468, 8534, 8578, 8919, 8934, 9321)
+OFFSET = 10000
+
+
+async def pipe(reader, writer):
+    try:
+        while data := await reader.read(65536):
+            writer.write(data)
+            await writer.drain()
+    except OSError:
+        pass
+    finally:
+        writer.close()
+
+
+async def handle(reader, writer):
+    port = writer.get_extra_info("sockname")[1] - OFFSET
+    try:
+        up_reader, up_writer = await asyncio.open_connection("127.0.0.1", port)
+    except OSError:
+        writer.close()  # no login in progress
+        return
+    await asyncio.gather(pipe(reader, up_writer), pipe(up_reader, writer))
+
+
+async def main():
+    servers = [await asyncio.start_server(handle, "0.0.0.0", port + OFFSET) for port in PORTS]
+    await asyncio.gather(*(server.serve_forever() for server in servers))
+
+
+asyncio.run(main())

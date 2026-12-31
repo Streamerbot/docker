@@ -1,0 +1,90 @@
+#!/usr/bin/env python3
+"""Adjust settings.json for running in a container.
+
+Streamer.bot binds to 127.0.0.1 with auto start off by default, so a published port would never
+answer. Set MANAGE_WEBSOCKET=false to leave those keys alone. Turning the server on also sets a
+password, because any web page open on the same machine could otherwise run actions. The "are you
+sure?" prompt on close is turned off, since `docker stop` cannot answer it. Saved window positions
+are adjusted when UI_SCALE changes. Everything else in settings.json is left as it is.
+
+Usage: streamerbot-configure [display scale in percent]
+"""
+import base64
+import json
+import os
+import pathlib
+import secrets
+import sys
+import uuid
+
+path = pathlib.Path("/data/data/settings.json")
+scale_path = pathlib.Path("/data/data/.ui-scale")
+
+
+def enabled(name):
+    return os.environ.get(name, "true").lower() != "false"
+
+
+def rescale_windows(positions, factor):
+    """Window positions are saved in screen pixels, as base64 of a JSON WINDOWPLACEMENT."""
+    for name, value in positions.items():
+        try:
+            placement = json.loads(base64.b64decode(value).decode("utf-8-sig"))
+            normal = placement["normalPosition"]
+            placement["normalPosition"] = {k: round(v * factor) for k, v in normal.items()}
+        except (ValueError, KeyError, TypeError, AttributeError):
+            continue  # not in the expected format; the window just opens at its old size
+        positions[name] = base64.b64encode(json.dumps(placement).encode("utf-8-sig")).decode()
+
+
+if path.exists():
+    try:
+        settings = json.loads(path.read_text("utf-8-sig"))
+        if not isinstance(settings, dict):
+            raise ValueError("not a JSON object")
+    except ValueError as error:
+        sys.exit(f"[streamerbot] ERROR: {path} is damaged ({error}). See 'Restoring a backup' in the README.")
+else:
+    settings = {
+        "version": 34,
+        "instanceId": str(uuid.uuid4()),
+        "instanceName": "Streamer.bot",
+        # Under Wine, a blank square is drawn over part of the Monaco code editor.
+        # Start new installs on the basic editor instead.
+        "useMonacoEditor": False,
+    }
+
+windows = settings["windowSettings"] = settings.get("windowSettings") or {}
+windows["closeConfirmation"] = False
+
+if len(sys.argv) > 1:
+    scale = int(sys.argv[1])
+    # Data from before UI_SCALE existed was saved at 100%.
+    try:
+        old_scale = int(scale_path.read_text()) or 100
+    except (OSError, ValueError):
+        old_scale = 100
+    if scale != old_scale:
+        rescale_windows(windows.get("positions") or {}, scale / old_scale)
+
+ws = settings["websockets"] = settings.get("websockets") or {}
+was_on = ws.get("autoStart")
+if enabled("MANAGE_WEBSOCKET"):
+    ws.update(autoStart=True, address="0.0.0.0", port=8080)
+ws.setdefault("endpoint", "/")
+
+password = os.environ.get("WEBSOCKET_PASSWORD")
+if not password and ws.get("autoStart") and not was_on and not ws.get("enableAuth") and enabled("WEBSOCKET_AUTH"):
+    password = secrets.token_urlsafe(16)
+    print(f"[streamerbot] Generated a WebSocket password, saved in Streamer.bot's settings: {password}", flush=True)
+if password:
+    ws.update(enableAuth=True, authEnforce=True, authPassword=password)
+
+tmp = path.with_suffix(".tmp")
+tmp.write_text(json.dumps(settings), "utf-8")
+tmp.replace(path)
+if len(sys.argv) > 1:
+    scale_path.write_text(str(scale))
+if ws.get("autoStart") and not (ws.get("enableAuth") and ws.get("authEnforce") and ws.get("authPassword")):
+    print("[streamerbot] WARNING: the WebSocket server does not enforce a password, so any web page open "
+          "on this machine can use it. Set WEBSOCKET_PASSWORD to protect it.", flush=True)

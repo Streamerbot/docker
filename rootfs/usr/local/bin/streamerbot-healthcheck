@@ -1,0 +1,13 @@
+#!/bin/sh
+# Healthy when the WebSocket server and, in browser mode, the web page answer. If the WebSocket
+# server is not managed here, it is enough that Streamer.bot is running.
+if [ "${STREAMERBOT_MODE:-browser}" = browser ]; then
+  curl -sf -o /dev/null --max-time 1 http://127.0.0.1:6080/vnc.html || exit 1
+fi
+case "${MANAGE_WEBSOCKET:-true}" in
+  [Ff][Aa][Ll][Ss][Ee]) exec pgrep -f '\\Streamer\.bot\.exe( |"|$)' >/dev/null ;;
+esac
+code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 1 --http1.1 \
+  -H 'Connection: Upgrade' -H 'Upgrade: websocket' -H 'Sec-WebSocket-Version: 13' \
+  -H 'Sec-WebSocket-Key: c3RyZWFtZXJib3QtaGVhbA==' http://127.0.0.1:8080/)
+[ "$code" != 000 ]

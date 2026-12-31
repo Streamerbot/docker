@@ -1,0 +1,42 @@
+Windows Registry Editor Version 5.00
+
+; With WPF's hardware rendering, Wine draws right-click menus and dropdowns empty, with or without a
+; GPU. This makes WPF draw everything on the CPU, where they show up. See docs/wine.md.
+[HKEY_CURRENT_USER\Software\Microsoft\Avalon.Graphics]
+"DisableHWAcceleration"=dword:00000001
+
+; WebView2 crashes under Wine with its default Direct3D renderer, but works with Vulkan, which uses a
+; GPU if the container has a Vulkan driver for one and the CPU otherwise. It ignores
+; WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS here; this policy key does work.
+[HKEY_LOCAL_MACHINE\Software\Policies\Microsoft\Edge\WebView2\AdditionalBrowserArguments]
+"*"="--use-angle=vulkan --ignore-gpu-blocklist"
+
+; No crash debugger. Wine's own one keeps a crashed process alive, so the container would never exit
+; and restart. The second key is for 32-bit programs.
+[HKEY_LOCAL_MACHINE\Software\Microsoft\Windows NT\CurrentVersion\AeDebug]
+"Debugger"=""
+[HKEY_LOCAL_MACHINE\Software\Wow6432Node\Microsoft\Windows NT\CurrentVersion\AeDebug]
+"Debugger"=""
+
+; WPF only sees fonts that are listed here; copying the files is not enough.
+[HKEY_LOCAL_MACHINE\Software\Microsoft\Windows NT\CurrentVersion\Fonts]
+"Selawik (TrueType)"="selawk.ttf"
+"Selawik Bold (TrueType)"="selawkb.ttf"
+"Selawik Light (TrueType)"="selawkl.ttf"
+"Selawik Semibold (TrueType)"="selawksb.ttf"
+"Selawik Semilight (TrueType)"="selawksl.ttf"
+
+[HKEY_CURRENT_USER\Software\Wine\Fonts\Replacements]
+"Segoe UI"="Selawik"
+; The font of the basic code editor.
+"Consolas"="DejaVu Sans Mono"
+; Where WPF looks for emoji, symbols and Korean. These two are Debian packages.
+"Segoe UI Emoji"="Symbola"
+"Segoe UI Symbol"="Symbola"
+"Malgun Gothic"="NanumGothic"
+
+; The system UI fonts, as LOGFONTW structures: Segoe UI, 9 points. Wine's default is Tahoma.
+[HKEY_CURRENT_USER\Control Panel\Desktop\WindowMetrics]
+"MessageFont"=hex:09,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,90,01,00,00,00,00,00,01,00,00,00,00,53,00,65,00,67,00,6f,00,65,00,20,00,55,00,49,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00
+"MenuFont"=hex:09,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,90,01,00,00,00,00,00,01,00,00,00,00,53,00,65,00,67,00,6f,00,65,00,20,00,55,00,49,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00
+"StatusFont"=hex:09,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,90,01,00,00,00,00,00,01,00,00,00,00,53,00,65,00,67,00,6f,00,65,00,20,00,55,00,49,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00,00

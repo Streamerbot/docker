@@ -1,0 +1,42 @@
+#!/bin/bash
+# Creates the Wine prefix with .NET Framework 4.8, fonts and settings. This runs while a local image
+# is built, and at the first start of a published image, which does not contain .NET Framework.
+set -euo pipefail
+
+share=/usr/local/share/streamerbot
+stamp="$(wine --version) $(cat "$0" "$share/settings.reg" | sha256sum | cut -c1-16)"
+if [ "$(cat "$WINEPREFIX/.streamerbot-prefix" 2>/dev/null)" = "$stamp" ]; then exit 0; fi
+
+log() { echo "[streamerbot] $*"; }
+log "Setting up Wine and .NET Framework 4.8. This is only needed once and takes about 5 minutes."
+rm -rf "$WINEPREFIX"
+work="$(mktemp -d)"
+trap 'rm -rf "$work"' EXIT
+export XDG_CACHE_HOME="$work"
+
+# step <seconds> <command>: run it on a virtual display and wait until Wine is done.
+step() {
+  # shellcheck disable=SC2016  # expanded by the inner shell
+  timeout -k 10 "$1" xvfb-run -a sh -c \
+    'eval "$1"; code=$?; timeout 120 wineserver -w || wineserver -k; exit $code' sh "$2" >"$work/log" 2>&1 || {
+    tail -n 40 "$work/log"
+    log "ERROR: this step failed: $2"
+    exit 1
+  }
+}
+
+# mscoree and mshtml are disabled for this step only: otherwise Wine opens an "install Mono?"
+# dialog that nobody can click.
+log "1/3 Creating the Wine prefix"
+WINEDLLOVERRIDES="winemenubuilder.exe=d;mscoree=d;mshtml=d" step 300 'wineboot -i'
+log "2/3 Installing .NET Framework 4.8 from Microsoft"
+step 1500 'winetricks -q dotnet48'
+log "3/3 Installing fonts and settings"
+step 600 'winetricks -q d3dcompiler_47 corefonts'
+
+cp "$share"/fonts/*.ttf "$WINEPREFIX/drive_c/windows/Fonts/"
+step 60 "wine regedit /S $share/settings.reg"
+grep -q '"Segoe UI"="Selawik"' "$WINEPREFIX/user.reg"
+
+rm -rf "$WINEPREFIX"/drive_c/windows/{Installer,temp}/* "$WINEPREFIX"/drive_c/users/*/Temp/*
+echo "$stamp" > "$WINEPREFIX/.streamerbot-prefix"

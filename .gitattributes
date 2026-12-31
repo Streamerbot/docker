@@ -1,0 +1,2 @@
+# Scripts with Windows line endings do not run in the container.
+* text=auto eol=lf

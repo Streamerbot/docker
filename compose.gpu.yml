@@ -1,0 +1,8 @@
+# GPU acceleration on a Linux host with an AMD or Intel GPU:
+#   RENDER_GID=$(stat -c %g /dev/dri/renderD128) docker compose -f compose.yml -f compose.gpu.yml up -d
+services:
+  streamerbot:
+    devices:
+      - /dev/dri
+    group_add:
+      - "${RENDER_GID:?set it to the group that owns /dev/dri/renderD128}"

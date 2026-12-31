@@ -1,0 +1,11 @@
+{
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "relay": "node relay.mjs",
+    "smoke": "node smoke.mjs"
+  },
+  "dependencies": {
+    "ws": "^8.23.4"
+  }
+}

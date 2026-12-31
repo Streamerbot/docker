@@ -1,0 +1,155 @@
+#!/bin/bash
+# Starts Streamer.bot in one of three modes (STREAMERBOT_MODE):
+#   browser   full UI, viewed in a web browser on port 6080 (default)
+#   headless  no UI
+#   x11       full UI on the host's X server (WSLg or a Linux desktop)
+# Extra container arguments are passed on to Streamer.bot.
+set -euo pipefail
+
+log() { echo "[streamerbot] $*"; }
+fail() { log "ERROR: $*"; exit 1; }
+
+mode="${STREAMERBOT_MODE:-browser}"
+case "$mode" in
+  browser | headless) ;;
+  x11) [ -n "${DISPLAY:-}" ] || fail "x11 mode needs DISPLAY" ;;
+  *) fail "STREAMERBOT_MODE must be browser, headless or x11 (got '$mode')" ;;
+esac
+args=("$@")
+if [ "$mode" != headless ] && [ "${WEBVIEW2:-true}" = true ] && [ -f /opt/webview2/msedgewebview2.exe ]; then
+  export WEBVIEW2_BROWSER_EXECUTABLE_FOLDER='Z:\opt\webview2'
+else
+  args+=(/nowebview2)
+fi
+
+if ! mkdir -p /data/data /data/logs /data/backup /data/webview2 2>/dev/null || [ ! -w /data/data ]; then
+  fail "/data is not writable by uid $(id -u). Use a named volume, or chown the host folder."
+fi
+# Files in /seed (settings.json, actions.json, ...) are copied in once, never overwritten.
+[ -d /seed ] && cp -R --update=none --no-preserve=mode /seed/. /data/data/
+
+# Wine places letters on whole pixels, which looks uneven on a low-resolution screen. In browser
+# mode, draw everything larger on a screen that is larger by the same factor, so the layout is
+# unchanged.
+scale=100
+[ "$mode" = browser ] && scale="${UI_SCALE:-150}"
+if ! [[ $scale =~ ^[1-9][0-9]{2}$ ]] || [ "$scale" -gt 300 ]; then
+  fail "UI_SCALE must be a number from 100 to 300 (got '$scale')"
+fi
+screen_size="${SCREEN_SIZE:-1280x800}"
+[[ $screen_size =~ ^[1-9][0-9]{2,3}x[1-9][0-9]{2,3}$ ]] ||
+  fail "SCREEN_SIZE must look like 1280x800 (got '$screen_size')"
+
+# Published images come without .NET Framework, so the first start installs it to the data volume.
+if [ ! -d "$WINEPREFIX" ]; then
+  export WINEPREFIX=/data/wine
+  streamerbot-prefix || fail "could not install .NET Framework. The next start tries again."
+fi
+
+if [ "$mode" = headless ]; then streamerbot-configure; else streamerbot-configure "$scale"; fi
+streamerbot-app restore || fail "could not use the in-app update saved in /data/app. Free up disk" \
+  "space, or see 'Going back' in the README to return to the version in the image."
+
+# Runs a helper program and starts it again if it stops.
+keep() {
+  while true; do
+    "$@" >/dev/null 2>&1 || true
+    log "$1 stopped, starting it again"
+    sleep 1
+  done &
+}
+
+start_display() {
+  local size="$1"
+  export DISPLAY=:99
+  rm -f /tmp/.X99-lock /tmp/.X11-unix/X99
+  Xvfb :99 -screen 0 "${size}x24" -nolisten tcp >/dev/null 2>&1 &
+  for _ in $(seq 50); do [ -S /tmp/.X11-unix/X99 ] && return; sleep 0.1; done
+  fail "the virtual display did not start"
+}
+
+case "$mode" in
+  headless)
+    start_display "$screen_size"
+    args=(/headless "${args[@]}")
+    ;;
+  browser)
+    start_display "$((${screen_size%x*} * scale / 100))x$((${screen_size#*x} * scale / 100))"
+    wine reg add 'HKCU\Control Panel\Desktop' /v LogPixels /t REG_DWORD /d $((96 * scale / 100)) /f >/dev/null
+    openbox >/dev/null 2>&1 &
+    # Blends the transparent shadows of menus, which are solid black without a compositor.
+    xcompmgr -n >/dev/null 2>&1 &
+    if [ -z "${VNC_PASSWORD:-}" ]; then
+      VNC_PASSWORD="$(python3 -c 'import secrets, string
+print("".join(secrets.choice(string.ascii_letters + string.digits) for _ in range(8)))')"
+      log "Generated a password for this run (set VNC_PASSWORD to choose your own): $VNC_PASSWORD"
+    elif [ "${#VNC_PASSWORD}" -gt 8 ]; then
+      log "WARNING: VNC only uses the first 8 characters of VNC_PASSWORD"
+    fi
+    (umask 077; x11vnc -storepasswd "$VNC_PASSWORD" "$HOME/.vncpasswd" >/dev/null 2>&1)
+    keep x11vnc -display :99 -rfbauth "$HOME/.vncpasswd" -localhost -rfbport 5900 \
+      -forever -shared -noxdamage -quiet
+    PYTHONPATH=/usr/local/share/streamerbot keep websockify --auth-plugin same_origin.SameOrigin \
+      --web /usr/share/novnc 6080 127.0.0.1:5900
+    log "Open http://localhost:6080/vnc.html?autoconnect=1&resize=scale (use your published port)"
+    ;;
+esac
+unset VNC_PASSWORD WEBSOCKET_PASSWORD
+
+keep streamerbot-login-proxy
+
+cd /opt/streamer.bot
+log "Starting Streamer.bot ($mode)"
+wine Streamer.bot.exe "${args[@]}" 2> >(grep --line-buffered -v 'ALSA lib' >&2) &
+pid=$!
+
+# Ask Streamer.bot to save and exit, rather than killing it. /shutdown only reaches
+# headless instances; with a UI, close the window instead.
+stopping=
+# shellcheck disable=SC2034,SC2317,SC2329  # called by trap
+stop() {
+  stopping=1
+  log "Stopping Streamer.bot"
+  if [ "$mode" = headless ]; then
+    timeout 20 wine Streamer.bot.exe /shutdown >/dev/null 2>&1 || true
+  else
+    timeout 20 wine taskkill /im Streamer.bot.exe >/dev/null 2>&1 || true
+  fi
+}
+trap stop TERM INT
+
+# An in-app update is saved to the data volume once the new version has worked for a while, so that
+# one which crashes at startup is not kept.
+save_update() {
+  until streamerbot-healthcheck && sleep 10 && streamerbot-healthcheck; do sleep 2; done
+  streamerbot-app save || log "WARNING: could not save the in-app update to the data volume"
+}
+save_update &
+saver=$!
+
+code=0
+wait "$pid" || code=$?
+# A signal interrupts the first wait; wait again for the real exit.
+while kill -0 "$pid" 2>/dev/null; do wait "$pid" || code=$?; done
+
+# To update, Streamer.bot replaces its own files, starts the new version and exits. Stay up for
+# as long as any version is running.
+app_pids() { pgrep -f '\\Streamer\.bot\.exe( |"|$)' || true; }
+if [ -z "$stopping" ]; then
+  for _ in 1 2 3; do [ -n "$(app_pids)" ] && break; sleep 1; done
+fi
+last=''
+while current="$(app_pids)"; [ -n "$current" ]; do
+  if [ "$current" != "$last" ] && [ -z "$stopping" ]; then
+    log "Streamer.bot restarted itself"
+    kill "$saver" 2>/dev/null || true
+    save_update &
+    saver=$!
+  fi
+  last="$current"
+  sleep 1 & wait $! || true
+done
+[ -n "$stopping" ] && code=0
+timeout 5 wineserver -w || wineserver -k || true
+log "Streamer.bot exited ($code)"
+exit "$code"

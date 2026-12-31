@@ -1,0 +1,15 @@
+# A disposable headless Streamer.bot with one test action. From the repo root:
+#   docker compose -f examples/testing/compose.yml up -d --build --wait
+#   docker compose -f examples/testing/compose.yml down -v
+name: streamerbot-testing
+services:
+  streamerbot:
+    build: ../..
+    image: ${IMAGE:-streamer.bot:testing}
+    environment:
+      STREAMERBOT_MODE: headless
+      WEBSOCKET_AUTH: "false"
+    ports:
+      - "127.0.0.1:${WEBSOCKET_PORT:-18080}:8080"
+    volumes:
+      - ./actions.json:/seed/actions.json:ro
